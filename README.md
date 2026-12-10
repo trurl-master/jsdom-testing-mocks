@@ -20,7 +20,8 @@ A set of tools for emulating browser behavior in jsdom environment
 [Intersection Observer](#mock-intersectionobserver)  
 [Resize Observer](#mock-resizeobserver)  
 [Web Animations API](#mock-web-animations-api)  
-[CSS Typed OM](#mock-css-typed-om)
+[CSS Typed OM](#mock-css-typed-om)  
+[Clipboard](#mock-clipboard)
 
 ## Installation
 
@@ -441,6 +442,60 @@ it('enforces type safety', () => {
 ```
 
 Supports all CSS units (length, angle, time, frequency, resolution, flex, percentage), mathematical operations, and enforces type compatibility rules as defined in the [W3C specification](https://www.w3.org/TR/css-typed-om-1/).
+
+## Mock Clipboard
+
+jsdom has no `navigator.clipboard`, so code that calls `navigator.clipboard.writeText()` throws a `TypeError` in a test. `mockClipboard` installs a `navigator.clipboard` with `writeText` and `readText`, backed by an in-memory string. Call it at the top level of a test file or in a `describe` block. It installs the clipboard in a `beforeAll` hook, so do not call it inside a test or a `beforeEach`. The text and permission state reset after each test, and the original `navigator.clipboard` (none, in jsdom) comes back after the last test.
+
+```jsx
+import { mockClipboard } from 'jsdom-testing-mocks';
+
+const clipboard = mockClipboard();
+
+it('copies the link', async () => {
+  render(<CopyLinkButton url="https://example.com" />);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+
+  expect(clipboard.getText()).toBe('https://example.com');
+});
+
+it('shows an error when the browser blocks the copy', async () => {
+  clipboard.denyPermission();
+
+  render(<CopyLinkButton url="https://example.com" />);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+
+  expect(screen.getByText('Copy failed')).toBeInTheDocument();
+});
+```
+
+`writeText` and `readText` are plain functions. To assert on calls, spy on them with your test framework, for example `jest.spyOn(navigator.clipboard, 'writeText')` or `vi.spyOn(navigator.clipboard, 'writeText')`.
+
+### API
+
+`mockClipboard` returns an object with these methods:
+
+#### .getText()
+
+Returns the text currently on the clipboard.
+
+#### .setText(text: string)
+
+Puts text on the clipboard, so that code under test can read it with `navigator.clipboard.readText()`.
+
+#### .denyPermission() and .allowPermission()
+
+While permission is denied, `writeText` and `readText` reject with a `DOMException` named `NotAllowedError`, as browsers do when the page lacks permission. `allowPermission` turns it off again.
+
+#### .cleanup()
+
+Restores the original `navigator.clipboard` right away, instead of after the last test.
+
+### Caveats
+
+`@testing-library/user-event` installs its own `navigator.clipboard` when you call `userEvent.setup()`. If both are in use, the one installed last handles the calls, and `getText` only sees writes that reach the mock.
 
 ## Current issues
 
