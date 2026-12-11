@@ -45,6 +45,8 @@ const parseMimeType = (type: string) => {
   };
 };
 
+const textOfStringBlobs = new WeakMap<Blob, string>();
+
 // jsdom has no ClipboardItem. This follows https://w3c.github.io/clipboard-apis/#clipboard-item-interface
 class MockClipboardItem {
   readonly presentationStyle: PresentationStyle;
@@ -103,9 +105,13 @@ class MockClipboardItem {
 
     const value = await this.values.get(key);
 
-    return typeof value === 'string'
-      ? new Blob([value], { type: mimeType })
-      : (value as Blob);
+    if (typeof value !== 'string') return value as Blob;
+
+    const blob = new Blob([value], { type: mimeType });
+
+    textOfStringBlobs.set(blob, value);
+
+    return blob;
   }
 
   static supports(type: string): boolean {
@@ -118,8 +124,14 @@ class MockClipboardItem {
   }
 }
 
+// FileReader finishes through setImmediate, which vi.useFakeTimers() fakes, so
+// a blob that the mock built from a string is read without it.
 const readBlobText = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
+    const knownText = textOfStringBlobs.get(blob);
+
+    if (knownText !== undefined) return resolve(knownText);
+
     const reader = new window.FileReader();
 
     reader.onload = () => resolve(String(reader.result));
@@ -369,7 +381,13 @@ function mockClipboard(): MockClipboard {
   };
 
   const assertOwnsClipboard = () => {
-    if (installed && window.navigator.clipboard !== mock?.instance) {
+    if (!installed) {
+      throw new Error(
+        'jsdom-testing-mocks: mockClipboard is not installed. Call this from a test or a hook, because the clipboard installs in a beforeAll hook and cleanup() removes it'
+      );
+    }
+
+    if (window.navigator.clipboard !== mock?.instance) {
       throw new Error(
         'jsdom-testing-mocks: navigator.clipboard is not the mockClipboard clipboard. Another library, such as userEvent.setup(), replaced it in this test, so this call would not reach the mock'
       );

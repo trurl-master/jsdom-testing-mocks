@@ -31,6 +31,12 @@ describe('mockClipboard', () => {
     expect(clipboard.getText()).toBe('');
   });
 
+  it('turns a value that is not a string into a string in writeText', async () => {
+    await navigator.clipboard.writeText(42 as unknown as string);
+
+    expect(clipboard.getText()).toBe('42');
+  });
+
   it('allows calls again after allowPermission', async () => {
     clipboard.denyPermission();
     clipboard.allowPermission();
@@ -213,6 +219,23 @@ describe('navigator.clipboard.write and read', () => {
     expect(await navigator.clipboard.readText()).toBe('plain');
     expect(clipboard.getText()).toBe('plain');
     expect(clipboard.getItems()).toHaveLength(1);
+  });
+
+  it('finds text/plain when it is not the first type of the item', async () => {
+    await navigator.clipboard.write([
+      new ClipboardItem({ 'text/html': '<b>html</b>', 'text/plain': 'plain' }),
+    ]);
+
+    expect(clipboard.getText()).toBe('plain');
+  });
+
+  it('finds text/plain in a later item', async () => {
+    await navigator.clipboard.write([
+      new ClipboardItem({ 'text/html': '<b>html</b>' }),
+      new ClipboardItem({ 'text/plain': 'second' }),
+    ]);
+
+    expect(clipboard.getText()).toBe('second');
   });
 
   it('gives readText and getText an empty string without text/plain', async () => {
@@ -401,6 +424,13 @@ describe('clipboardchange', () => {
       navigator.clipboard.addEventListener('clipboardchange', () => {
         leaked += 1;
       });
+      navigator.clipboard.addEventListener(
+        'clipboardchange',
+        () => {
+          leaked += 1;
+        },
+        { capture: true }
+      );
       clipboardWithHandler().onclipboardchange = () => {
         leaked += 1;
       };
@@ -512,5 +542,64 @@ describe('cleanup with a navigator.clipboard that existed before', () => {
     clipboard.cleanup();
 
     expect(navigator.clipboard).toBe(original);
+  });
+});
+
+describe('controller outside an installed mock', () => {
+  const clipboard = mockClipboard();
+  const errorInDescribeBody = (() => {
+    try {
+      clipboard.setText('seed');
+
+      return undefined;
+    } catch (error) {
+      return error;
+    }
+  })();
+
+  it('throws when called in the describe body', () => {
+    expect(errorInDescribeBody).toBeInstanceOf(Error);
+    expect((errorInDescribeBody as Error).message).toMatch(/not installed/);
+    expect(clipboard.getText()).toBe('');
+  });
+
+  it('throws after cleanup', () => {
+    clipboard.cleanup();
+
+    expect(() => clipboard.setText('x')).toThrow(/not installed/);
+    expect(() => clipboard.getText()).toThrow(/not installed/);
+    expect(() => clipboard.getItems()).toThrow(/not installed/);
+    expect(() => clipboard.denyPermission()).toThrow(/not installed/);
+    expect(() => clipboard.allowPermission()).toThrow(/not installed/);
+  });
+});
+
+describe('a ClipboardItem that existed before', () => {
+  class OwnClipboardItem {
+    readonly types = [];
+  }
+
+  beforeAll(() => {
+    Object.defineProperty(window, 'ClipboardItem', {
+      writable: true,
+      configurable: true,
+      value: OwnClipboardItem,
+    });
+  });
+
+  mockClipboard();
+
+  afterAll(() => {
+    Reflect.deleteProperty(window, 'ClipboardItem');
+  });
+
+  it('stays in place while the mock is installed', () => {
+    expect(window.ClipboardItem).toBe(OwnClipboardItem);
+  });
+});
+
+describe('after a block with its own ClipboardItem', () => {
+  it('has no ClipboardItem left over', () => {
+    expect(typeof window.ClipboardItem).toBe('undefined');
   });
 });

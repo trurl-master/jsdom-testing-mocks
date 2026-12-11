@@ -534,6 +534,10 @@ Restores the original `navigator.clipboard` right away, instead of after the las
 
 `@testing-library/user-event` replaces `navigator.clipboard` with its own clipboard when you call `userEvent.setup()`, and it keeps it until the end of the file. The mock puts its own clipboard back before the next test. In the test that calls `userEvent.setup()`, `getText`, `setText`, `getItems`, `denyPermission`, and `allowPermission` throw, because the calls of the code under test do not reach the mock. In that test, read the clipboard with `navigator.clipboard` instead.
 
+These methods also throw when the mock is not installed: in a `describe` body, which runs before the `beforeAll` hook, and after `cleanup()`. Call them from a test or a hook.
+
+`navigator.clipboard.write` reads a `Blob` value of `text/plain` with jsdom's `FileReader`, which finishes through `setImmediate`. When a Vitest test fakes `setImmediate` with `vi.useFakeTimers()`, a `write` with such a `Blob` settles only after you advance the timers. A string value, such as `new ClipboardItem({ 'text/plain': 'text' })`, does not have this limit.
+
 ## Current issues
 
 - Needs more tests
