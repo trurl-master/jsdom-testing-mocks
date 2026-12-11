@@ -85,6 +85,39 @@ describe('mockClipboard in sibling describe blocks', () => {
   });
 });
 
+describe('mockClipboard called twice in one block', () => {
+  mockClipboard();
+  mockClipboard();
+
+  it('has a clipboard', () => {
+    expect(navigator.clipboard).toBeDefined();
+  });
+});
+
+describe('mockClipboard in nested describe blocks', () => {
+  const outer = mockClipboard();
+
+  describe('inner block', () => {
+    const inner = mockClipboard();
+
+    it('shares the clipboard with the outer mock', async () => {
+      await navigator.clipboard.writeText('shared');
+
+      expect(outer.getText()).toBe('shared');
+      expect(inner.getText()).toBe('shared');
+    });
+
+    it('keeps the clipboard when the inner mock cleans up twice', () => {
+      const installed = navigator.clipboard;
+
+      inner.cleanup();
+      inner.cleanup();
+
+      expect(navigator.clipboard).toBe(installed);
+    });
+  });
+});
+
 describe('after the last test of a mocked block', () => {
   it('has no navigator.clipboard', () => {
     expect(

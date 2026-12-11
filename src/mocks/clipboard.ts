@@ -16,54 +16,73 @@ export type MockClipboard = {
   cleanup: () => void;
 };
 
+// One clipboard is shared by every mockClipboard() call, so the original
+// descriptor is saved once and restored only when the last call releases it.
+const state: State = { text: '', denied: false };
+let activeInstalls = 0;
+let savedDescriptor: PropertyDescriptor | undefined;
+
+const rejectIfDenied = () =>
+  state.denied
+    ? Promise.reject(
+        new DOMException('Clipboard access denied', 'NotAllowedError')
+      )
+    : undefined;
+
+const clipboard = {
+  writeText: (text: string) => {
+    const rejection = rejectIfDenied();
+
+    if (rejection) return rejection;
+
+    state.text = String(text);
+
+    return Promise.resolve();
+  },
+  readText: () => rejectIfDenied() ?? Promise.resolve(state.text),
+};
+
+const acquire = () => {
+  if (activeInstalls++ > 0) return;
+
+  savedDescriptor = Object.getOwnPropertyDescriptor(
+    window.navigator,
+    'clipboard'
+  );
+
+  Object.defineProperty(window.navigator, 'clipboard', {
+    writable: true,
+    configurable: true,
+    value: clipboard,
+  });
+};
+
+const release = () => {
+  if (--activeInstalls > 0) return;
+
+  if (savedDescriptor) {
+    Object.defineProperty(window.navigator, 'clipboard', savedDescriptor);
+  } else {
+    Reflect.deleteProperty(window.navigator, 'clipboard');
+  }
+};
+
+const resetState = () => {
+  state.text = '';
+  state.denied = false;
+};
+
 function mockClipboard(): MockClipboard {
   if (!isJsdomEnv()) {
     throw new WrongEnvironmentError();
   }
 
-  const state: State = { text: '', denied: false };
-
-  let savedDescriptor: PropertyDescriptor | undefined;
   let installed = false;
 
-  const rejectIfDenied = () =>
-    state.denied
-      ? Promise.reject(
-          new DOMException('Clipboard access denied', 'NotAllowedError')
-        )
-      : undefined;
-
-  const clipboard = {
-    writeText: (text: string) => {
-      const rejection = rejectIfDenied();
-
-      if (rejection) return rejection;
-
-      state.text = String(text);
-
-      return Promise.resolve();
-    },
-    readText: () => rejectIfDenied() ?? Promise.resolve(state.text),
-  };
-
   const install = () => {
-    savedDescriptor = Object.getOwnPropertyDescriptor(
-      window.navigator,
-      'clipboard'
-    );
-
-    Object.defineProperty(window.navigator, 'clipboard', {
-      writable: true,
-      configurable: true,
-      value: clipboard,
-    });
+    acquire();
 
     installed = true;
-  };
-
-  const resetState = () => {
-    state.text = '';
-    state.denied = false;
   };
 
   const restore = () => {
@@ -71,11 +90,7 @@ function mockClipboard(): MockClipboard {
 
     installed = false;
 
-    if (savedDescriptor) {
-      Object.defineProperty(window.navigator, 'clipboard', savedDescriptor);
-    } else {
-      Reflect.deleteProperty(window.navigator, 'clipboard');
-    }
+    release();
   };
 
   config.beforeAll(install);
