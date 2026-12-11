@@ -42,6 +42,14 @@ const clipboard = {
   readText: () => rejectIfDenied() ?? Promise.resolve(state.text),
 };
 
+const defineClipboard = () => {
+  Object.defineProperty(window.navigator, 'clipboard', {
+    writable: true,
+    configurable: true,
+    value: clipboard,
+  });
+};
+
 const acquire = () => {
   if (activeInstalls++ > 0) return;
 
@@ -50,11 +58,15 @@ const acquire = () => {
     'clipboard'
   );
 
-  Object.defineProperty(window.navigator, 'clipboard', {
-    writable: true,
-    configurable: true,
-    value: clipboard,
-  });
+  defineClipboard();
+};
+
+// userEvent.setup() replaces navigator.clipboard until the end of the file,
+// so put the mock back before each test.
+const reinstallIfReplaced = () => {
+  if (activeInstalls > 0 && window.navigator.clipboard !== clipboard) {
+    defineClipboard();
+  }
 };
 
 const release = () => {
@@ -93,19 +105,38 @@ function mockClipboard(): MockClipboard {
     release();
   };
 
+  const assertOwnsClipboard = () => {
+    if (installed && window.navigator.clipboard !== clipboard) {
+      throw new Error(
+        'jsdom-testing-mocks: navigator.clipboard is not the mockClipboard clipboard. Another library, such as userEvent.setup(), replaced it in this test, so this call would not reach the mock'
+      );
+    }
+  };
+
   config.beforeAll(install);
+  config.beforeEach(reinstallIfReplaced);
   config.afterEach(resetState);
   config.afterAll(restore);
 
   return {
-    getText: () => state.text,
+    getText: () => {
+      assertOwnsClipboard();
+
+      return state.text;
+    },
     setText: (text: string) => {
+      assertOwnsClipboard();
+
       state.text = text;
     },
     denyPermission: () => {
+      assertOwnsClipboard();
+
       state.denied = true;
     },
     allowPermission: () => {
+      assertOwnsClipboard();
+
       state.denied = false;
     },
     cleanup: restore,
