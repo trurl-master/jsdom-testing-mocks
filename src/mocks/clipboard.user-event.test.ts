@@ -62,7 +62,10 @@ describe('userEvent.setup() in the last test of a block', () => {
   });
 });
 
-describe('after a block that ended with userEvent.setup()', () => {
+// Runs after the block above, which ends with userEvent.setup() in its last
+// test. user-event's own cleanup must not bring a clipboard back after the mock
+// is released, so this block must stay outside any mockClipboard() block.
+describe('after the block above that ended with userEvent.setup()', () => {
   it('has no navigator.clipboard', () => {
     expect(
       Object.getOwnPropertyDescriptor(window.navigator, 'clipboard')
