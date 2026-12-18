@@ -3,6 +3,12 @@ name: Publish
 on:
   release:
     types: [published]
+  workflow_dispatch:
+
+# Trusted publishing: npm authenticates the run through GitHub's OIDC token
+permissions:
+  contents: read
+  id-token: write
 
 jobs:
   publish:
@@ -28,8 +34,6 @@ jobs:
 
       - name: Publish to NPM
         run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   publish_beta:
     name: Publish beta to NPM
@@ -54,5 +58,3 @@ jobs:
 
       - name: Publish beta to NPM
         run: npm publish --tag beta --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
