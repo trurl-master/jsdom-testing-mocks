@@ -191,22 +191,11 @@ describe('CSS Typed OM Browser Compatibility', () => {
     });
 
     describe('min()', () => {
-      it('should handle raw numbers differently between browser and mock', () => {
-        // IMPORTANT: Browser vs Mock behavior difference
-        // 
-        // Browser behavior: Returns null for raw numbers (implementation quirk)
-        // Mock behavior: Throws TypeError per CSS Typed OM specification
-        // 
+      it('should throw TypeError for raw numbers in both browser and mock', () => {
         // The CSS Typed OM spec (https://www.w3.org/TR/css-typed-om-1/#dom-cssnumericvalue-min)
-        // clearly states that min() should throw a TypeError when given incompatible values.
-        // However, current browser implementations return null instead of throwing.
-        // 
-        // Our mock follows the specification for better type safety and predictable behavior,
-        // while acknowledging that real browsers have this quirky implementation.
-        
-        const browserResult = CSS.px(10).min(5);
-        expect(browserResult).toBe(null);
-        
+        // says min() throws a TypeError for incompatible values. Older Chromium
+        // returned null instead; Chromium 161 throws, matching the mock.
+        expect(() => CSS.px(10).min(5)).toThrow(TypeError);
         expect(() => MockedCSS.px(10).min(5)).toThrow(TypeError);
       });
 
@@ -220,22 +209,11 @@ describe('CSS Typed OM Browser Compatibility', () => {
     });
 
     describe('max()', () => {
-      it('should handle raw numbers differently between browser and mock', () => {
-        // IMPORTANT: Browser vs Mock behavior difference
-        // 
-        // Browser behavior: Returns null for raw numbers (implementation quirk)
-        // Mock behavior: Throws TypeError per CSS Typed OM specification
-        // 
+      it('should throw TypeError for raw numbers in both browser and mock', () => {
         // The CSS Typed OM spec (https://www.w3.org/TR/css-typed-om-1/#dom-cssnumericvalue-max)
-        // clearly states that max() should throw a TypeError when given incompatible values.
-        // However, current browser implementations return null instead of throwing.
-        // 
-        // Our mock follows the specification for better type safety and predictable behavior,
-        // while acknowledging that real browsers have this quirky implementation.
-        
-        const browserResult = CSS.px(10).max(15);
-        expect(browserResult).toBe(null);
-        
+        // says max() throws a TypeError for incompatible values. Older Chromium
+        // returned null instead; Chromium 161 throws, matching the mock.
+        expect(() => CSS.px(10).max(15)).toThrow(TypeError);
         expect(() => MockedCSS.px(10).max(15)).toThrow(TypeError);
       });
 
