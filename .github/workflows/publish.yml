@@ -29,9 +29,9 @@ jobs:
       - name: Check the release tag matches package.json
         if: github.event_name == 'release'
         run: |
-          VERSION="v$(node -p "require('./package.json').version")"
-          if [ "$GITHUB_REF_NAME" != "$VERSION" ]; then
-            echo "::error::Release tag $GITHUB_REF_NAME doesn't match package.json version $VERSION. Merge the version pull request first, and create the release on the commit that has that version."
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Release tag $GITHUB_REF_NAME doesn't match package.json, which has version $VERSION (tag v$VERSION). To fix: delete this release and the $GITHUB_REF_NAME tag (deleting the release keeps the tag), make sure the commit you release has the right version in package.json, then create the release again."
             exit 1
           fi
 
@@ -62,9 +62,9 @@ jobs:
       - name: Check the release tag matches package.json
         if: github.event_name == 'release'
         run: |
-          VERSION="v$(node -p "require('./package.json').version")"
-          if [ "$GITHUB_REF_NAME" != "$VERSION" ]; then
-            echo "::error::Release tag $GITHUB_REF_NAME doesn't match package.json version $VERSION. Merge the version pull request first, and create the release on the commit that has that version."
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Release tag $GITHUB_REF_NAME doesn't match package.json, which has version $VERSION (tag v$VERSION). To fix: delete this release and the $GITHUB_REF_NAME tag (deleting the release keeps the tag), make sure the commit you release has the right version in package.json, then create the release again."
             exit 1
           fi
 

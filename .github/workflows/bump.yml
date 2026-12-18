@@ -17,7 +17,8 @@ permissions:
   contents: write
   pull-requests: write
 
-# Two runs at once would open conflicting version pull requests
+# One run at a time, so each run's check for an open version bump sees the
+# branch of the run before it
 concurrency:
   group: bump-version
   cancel-in-progress: false
@@ -33,8 +34,29 @@ jobs:
           echo "::error::Run this workflow from master, not $GITHUB_REF_NAME. From another branch, the pull request would carry that branch's commits."
           exit 1
 
+      # master as it is now, not as it was when the run was first started:
+      # a re-run would otherwise bump an old version again
       - name: Checkout repo
         uses: actions/checkout@v4
+        with:
+          ref: master
+
+      # Two open version bumps (say 1.17.1 and 1.18.0) would conflict
+      - name: Check for an open version bump
+        run: |
+          STATUS=0
+          git ls-remote --exit-code --heads origin 'refs/heads/release/v*' || STATUS=$?
+          case "$STATUS" in
+            0)
+              echo "::error::A version bump branch already exists (listed above). Merge or close its pull request, and delete the branch if it's still there."
+              exit 1
+              ;;
+            2) ;;
+            *)
+              echo "::error::Couldn't list the remote branches: git ls-remote exited with $STATUS."
+              exit 1
+              ;;
+          esac
 
       - name: Setup Node.js LTS
         uses: actions/setup-node@v4
@@ -52,19 +74,15 @@ jobs:
           RELEASE_TYPE: ${{ github.event.inputs.version }}
         run: |
           npm version "$RELEASE_TYPE" --no-git-tag-version
-          echo "version=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Open pull request
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.bump.outputs.version }}
+          TAG: ${{ steps.bump.outputs.tag }}
         run: |
           VERSION="${TAG#v}"
           BRANCH="release/$TAG"
-          if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
-            echo "::error::Branch $BRANCH already exists. Merge or close its pull request and delete the branch first."
-            exit 1
-          fi
           git switch -c "$BRANCH"
           git commit -am "$VERSION"
           git push origin "$BRANCH"
