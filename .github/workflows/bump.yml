@@ -28,10 +28,12 @@ jobs:
     name: Bump version
     runs-on: ubuntu-latest
     steps:
+      # The workflow file comes from the branch it's run from; only master's
+      # reviewed copy should get write access
       - name: Require master
         if: github.ref != 'refs/heads/master'
         run: |
-          echo "::error::Run this workflow from master, not $GITHUB_REF_NAME. From another branch, the pull request would carry that branch's commits."
+          echo "::error::Run this workflow from master, not $GITHUB_REF_NAME, so that master's copy of it runs."
           exit 1
 
       # master as it is now, not as it was when the run was first started:
@@ -86,5 +88,10 @@ jobs:
           git switch -c "$BRANCH"
           git commit -am "$VERSION"
           git push origin "$BRANCH"
+          # Without its pull request, the branch would block the next run
           gh pr create --base master --head "$BRANCH" --title "$VERSION" \
-            --body "Bumps the version to $VERSION. Right after merging, create the \`$TAG\` release on GitHub, targeting \`master\`, to publish it to npm. Publish stops if the tag doesn't match the version in package.json."
+            --body "Bumps the version to $VERSION. Right after merging, create the \`$TAG\` release on GitHub, targeting \`master\`, to publish it to npm. Publish stops if the tag doesn't match the version in package.json." || {
+            echo "::error::Couldn't open the pull request, so the $BRANCH branch was deleted. Run the workflow again."
+            git push origin --delete "$BRANCH"
+            exit 1
+          }
