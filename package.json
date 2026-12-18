@@ -1,6 +1,6 @@
 {
   "name": "jsdom-testing-mocks",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "author": "Ivan Galiatin",
   "license": "MIT",
   "description": "A set of tools for emulating browser behavior in jsdom environment",
@@ -24,7 +24,7 @@
   ],
   "main": "dist/index.js",
   "exports": {
-    "import":{
+    "import": {
       "types": "./dist/index.d.ts",
       "default": "./dist/esm/index.js"
     },
@@ -59,7 +59,6 @@
     "typecheck": "tsc --noEmit",
     "prepare": "tsup"
   },
-
   "prettier": {
     "printWidth": 80,
     "semi": true,
