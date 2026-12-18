@@ -17,11 +17,22 @@ permissions:
   contents: write
   pull-requests: write
 
+# Two runs at once would open conflicting version pull requests
+concurrency:
+  group: bump-version
+  cancel-in-progress: false
+
 jobs:
   bump-version:
     name: Bump version
     runs-on: ubuntu-latest
     steps:
+      - name: Require master
+        if: github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::Run this workflow from master, not $GITHUB_REF_NAME. From another branch, the pull request would carry that branch's commits."
+          exit 1
+
       - name: Checkout repo
         uses: actions/checkout@v4
 
@@ -39,7 +50,9 @@ jobs:
         id: bump
         env:
           RELEASE_TYPE: ${{ github.event.inputs.version }}
-        run: echo "version=$(npm version "$RELEASE_TYPE" --no-git-tag-version)" >> "$GITHUB_OUTPUT"
+        run: |
+          npm version "$RELEASE_TYPE" --no-git-tag-version
+          echo "version=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Open pull request
         env:
@@ -48,8 +61,12 @@ jobs:
         run: |
           VERSION="${TAG#v}"
           BRANCH="release/$TAG"
+          if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+            echo "::error::Branch $BRANCH already exists. Merge or close its pull request and delete the branch first."
+            exit 1
+          fi
           git switch -c "$BRANCH"
           git commit -am "$VERSION"
           git push origin "$BRANCH"
           gh pr create --base master --head "$BRANCH" --title "$VERSION" \
-            --body "Bumps the version to $VERSION. After merging, create the \`$TAG\` release on GitHub, targeting \`master\`, to publish it to npm."
+            --body "Bumps the version to $VERSION. Right after merging, create the \`$TAG\` release on GitHub, targeting \`master\`, to publish it to npm. Publish stops if the tag doesn't match the version in package.json."
