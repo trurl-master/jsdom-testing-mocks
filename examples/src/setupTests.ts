@@ -21,7 +21,7 @@ function useRealTimers() {
 }
 
 async function advanceTimersByTime(time: number) {
-  jest.advanceTimersByTime(time);
+  await jest.advanceTimersByTimeAsync(time);
 }
 
 function fn() {
