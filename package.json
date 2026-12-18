@@ -86,7 +86,7 @@
     "css-mediaquery": "^0.1.2"
   },
   "devDependencies": {
-    "@playwright/test": "^1.54.1",
+    "@playwright/test": "^1.66.1",
     "puppeteer": "^24.15.0",
     "@swc/core": "^1.3.82",
     "@swc/jest": "^0.2.29",
@@ -107,7 +107,7 @@
     "jest-environment-jsdom": "^30.0.5",
     "jest-fail-on-console": "^3.1.1",
     "npm-run-all": "^4.1.5",
-    "playwright": "^1.54.1",
+    "playwright": "^1.66.1",
     "prettier": "^3.6.2",
     "ts-jest": "^29.4.0",
     "ts-node": "^10.8.2",
