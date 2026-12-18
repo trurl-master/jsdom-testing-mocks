@@ -12,6 +12,11 @@ on:
           - minor
           - major
 
+# master is protected, so the version bump goes through a pull request
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   bump-version:
     name: Bump version
@@ -19,17 +24,11 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js LTS
         uses: actions/setup-node@v4
         with:
           node-version: 'lts/*'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
 
       - name: Setup Git
         run: |
@@ -37,7 +36,20 @@ jobs:
           git config user.email 'github-actions[bot]@users.noreply.github.com'
 
       - name: Bump version
-        run: npm version ${{ github.event.inputs.version }}
+        id: bump
+        env:
+          RELEASE_TYPE: ${{ github.event.inputs.version }}
+        run: echo "version=$(npm version "$RELEASE_TYPE" --no-git-tag-version)" >> "$GITHUB_OUTPUT"
 
-      - name: Push changes
-        run: git push origin master --follow-tags
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.bump.outputs.version }}
+        run: |
+          VERSION="${TAG#v}"
+          BRANCH="release/$TAG"
+          git switch -c "$BRANCH"
+          git commit -am "$VERSION"
+          git push origin "$BRANCH"
+          gh pr create --base master --head "$BRANCH" --title "$VERSION" \
+            --body "Bumps the version to $VERSION. After merging, create the \`$TAG\` release on GitHub, targeting \`master\`, to publish it to npm."
