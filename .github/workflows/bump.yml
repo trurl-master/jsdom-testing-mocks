@@ -12,24 +12,58 @@ on:
           - minor
           - major
 
+# master is protected, so the version bump goes through a pull request
+permissions:
+  contents: write
+  pull-requests: write
+
+# One run at a time, so each run's check for an open version bump sees the
+# branch of the run before it
+concurrency:
+  group: bump-version
+  cancel-in-progress: false
+
 jobs:
   bump-version:
     name: Bump version
     runs-on: ubuntu-latest
     steps:
+      # The workflow file comes from the branch it's run from; only master's
+      # reviewed copy should get write access
+      - name: Require master
+        if: github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::Run this workflow from master, not $GITHUB_REF_NAME, so that master's copy of it runs."
+          exit 1
+
+      # master as it is now, not as it was when the run was first started:
+      # a re-run would otherwise bump an old version again
       - name: Checkout repo
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: master
+
+      # Two open version bumps (say 1.17.1 and 1.18.0) would conflict
+      - name: Check for an open version bump
+        run: |
+          STATUS=0
+          git ls-remote --exit-code --heads origin 'refs/heads/release/v*' || STATUS=$?
+          case "$STATUS" in
+            0)
+              echo "::error::A version bump branch already exists (listed above). Merge or close its pull request, and delete the branch if it's still there."
+              exit 1
+              ;;
+            2) ;;
+            *)
+              echo "::error::Couldn't list the remote branches: git ls-remote exited with $STATUS."
+              exit 1
+              ;;
+          esac
 
       - name: Setup Node.js LTS
         uses: actions/setup-node@v4
         with:
           node-version: 'lts/*'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
 
       - name: Setup Git
         run: |
@@ -37,7 +71,27 @@ jobs:
           git config user.email 'github-actions[bot]@users.noreply.github.com'
 
       - name: Bump version
-        run: npm version ${{ github.event.inputs.version }}
+        id: bump
+        env:
+          RELEASE_TYPE: ${{ github.event.inputs.version }}
+        run: |
+          npm version "$RELEASE_TYPE" --no-git-tag-version
+          echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
-      - name: Push changes
-        run: git push origin master --follow-tags
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.bump.outputs.tag }}
+        run: |
+          VERSION="${TAG#v}"
+          BRANCH="release/$TAG"
+          git switch -c "$BRANCH"
+          git commit -am "$VERSION"
+          git push origin "$BRANCH"
+          # Without its pull request, the branch would block the next run
+          gh pr create --base master --head "$BRANCH" --title "$VERSION" \
+            --body "Bumps the version to $VERSION. Right after merging, create the \`$TAG\` release on GitHub, targeting \`master\`, to publish it to npm. Publish stops if the tag doesn't match the version in package.json." || {
+            echo "::error::Couldn't open the pull request, so the $BRANCH branch was deleted. Run the workflow again."
+            git push origin --delete "$BRANCH"
+            exit 1
+          }

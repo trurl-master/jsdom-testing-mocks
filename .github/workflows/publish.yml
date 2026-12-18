@@ -26,6 +26,27 @@ jobs:
           registry-url: https://registry.npmjs.org/
           cache: 'npm'
 
+      - name: Check the release tag matches package.json
+        if: github.event_name == 'release'
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Release tag $GITHUB_REF_NAME doesn't match package.json, which has version $VERSION (tag v$VERSION). To fix: delete this release and its tag with 'gh release delete $GITHUB_REF_NAME --cleanup-tag' (deleting only the release keeps the tag), make sure the commit you release has the right version in package.json, then create the release again."
+            exit 1
+          fi
+
+      # A release created from another branch, such as the version pull
+      # request's, would leave its tag off master once that is squash-merged
+      - name: Check the commit is on master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STATUS="$(gh api "repos/$GITHUB_REPOSITORY/compare/master...$GITHUB_SHA" --jq .status)"
+          if [ "$STATUS" != identical ] && [ "$STATUS" != behind ]; then
+            echo "::error::Commit $GITHUB_SHA isn't on master (compared to master it's $STATUS). Merge the version pull request first. For a release, delete it and its tag with 'gh release delete $GITHUB_REF_NAME --cleanup-tag', then create it again targeting master."
+            exit 1
+          fi
+
       - name: Install dependencies
         run: npm ci
 
@@ -49,6 +70,15 @@ jobs:
           node-version: 'lts/*'
           registry-url: https://registry.npmjs.org/
           cache: 'npm'
+
+      - name: Check the release tag matches package.json
+        if: github.event_name == 'release'
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Release tag $GITHUB_REF_NAME doesn't match package.json, which has version $VERSION (tag v$VERSION). To fix: delete this release and its tag with 'gh release delete $GITHUB_REF_NAME --cleanup-tag' (deleting only the release keeps the tag), make sure the commit you release has the right version in package.json, then create the release again."
+            exit 1
+          fi
 
       - name: Install dependencies
         run: npm ci
